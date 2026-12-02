@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CEK-AI — Forensic Text Auditor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Full-Window Drag Overlay -->
+  <div class="drag-overlay" id="dragOverlay">
+    <div class="drag-card">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="12" y1="18" x2="12" y2="12"/>
+        <polyline points="9 15 12 12 15 15"/>
+      </svg>
+      <p>Lepas file <strong>.docx</strong> atau <strong>.txt</strong> untuk mulai audit</p>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast"></div>
+
+  <div class="layout">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-mark"></span>
+          <span class="brand-name">CEK-AI</span>
+          <span class="brand-sep">/</span>
+          <span class="brand-desc">Forensic Auditor</span>
+        </div>
+
+        <div class="mode-pill" role="group" aria-label="Mode Dokumen">
+          <button type="button" class="mode-btn active" data-mode="fiksi">Fiksi &amp; Novel</button>
+          <button type="button" class="mode-btn" data-mode="akademik">Akademik &amp; Skripsi</button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button type="button" class="btn-upload" id="uploadBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <span>Buka File</span>
+        </button>
+        <input type="file" id="fileInput" accept=".docx,.txt" hidden />
+
+        <div class="engine-status" id="statusIndicator">
+          <span class="status-dot"></span>
+          <span class="status-text">Siap</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Split Workspace -->
+    <main class="workspace">
+      <!-- Left: Document Editor Canvas -->
+      <section class="editor-pane">
+        <div class="doc-bar">
+          <div class="doc-file">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+            </svg>
+            <span id="fileName">Dokumen Tanpa Judul</span>
+          </div>
+          <span class="doc-counter" id="charCount">0 karakter</span>
+        </div>
+
+        <div class="editor-scroll">
+          <textarea
+            id="textInput"
+            spellcheck="false"
+            placeholder="Mulai ketik, tempel naskah, atau seret file .docx / .txt langsung ke jendela ini..."
+          ></textarea>
+        </div>
+
+        <footer class="editor-footer">
+          <div class="footer-tools">
+            <button type="button" class="tool-btn" id="clearBtn" title="Kosongkan editor">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                <path d="M10 11v6M14 11v6"/>
+              </svg>
+              <span>Reset</span>
+            </button>
+
+            <!-- Normalizer Popover Wrapper -->
+            <div class="popover-anchor">
+              <button type="button" class="tool-btn" id="normToggleBtn" title="Bersihkan watermark, homoglyph, dan tipografi LLM">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+                <span>Normalisasi</span>
+              </button>
+
+              <div class="popover-panel" id="normPopover">
+                <div class="popover-head">
+                  <span>Normalisasi Teks &amp; Anti-Cheat</span>
+                </div>
+                <label class="check-row">
+                  <input type="checkbox" id="optZeroWidth" checked />
+                  <div>
+                    <span class="check-title">Hapus Zero-Width &amp; Watermark</span>
+                    <span class="check-sub">U+200B, U+202F, BOM, Soft Hyphen</span>
+                  </div>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="optHomoglyph" checked />
+                  <div>
+                    <span class="check-title">Konversi Homoglyph ke Latin</span>
+                    <span class="check-sub">Ganti huruf Sirilik &amp; Yunani palsu</span>
+                  </div>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="optTypography" checked />
+                  <div>
+                    <span class="check-title">Normalkan Tipografi LLM</span>
+                    <span class="check-sub">Ubah — / – ke -, kutip lengkung ke " '</span>
+                  </div>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="optSpaces" checked />
+                  <div>
+                    <span class="check-title">Rapikan Spasi Ganda</span>
+                    <span class="check-sub">Hapus spasi dobel &amp; trailing spaces</span>
+                  </div>
+                </label>
+                <button type="button" class="popover-apply" id="applyNormBtn">Terapkan &amp; Audit Ulang</button>
+              </div>
+            </div>
+
+            <button type="button" class="tool-btn" id="copyBtn" title="Salin teks">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                <rect x="9" y="9" width="13" height="13" rx="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span>Salin</span>
+            </button>
+
+            <!-- Download Clean Document Popover Wrapper -->
+            <div class="popover-anchor">
+              <button type="button" class="tool-btn" id="downloadToggleBtn" title="Unduh isi editor sebagai file .txt atau .docx">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Unduh Teks</span>
+              </button>
+
+              <div class="popover-panel popover-menu" id="downloadPopover">
+                <div class="popover-head">
+                  <span>Unduh Dokumen Bersih</span>
+                </div>
+                <button type="button" class="menu-option" id="dlTxtBtn">
+                  <span class="menu-ext">.TXT</span>
+                  <div>
+                    <span class="check-title">Download .txt</span>
+                    <span class="check-sub">Teks UTF-8 murni (*_clean.txt)</span>
+                  </div>
+                </button>
+                <button type="button" class="menu-option" id="dlDocxBtn">
+                  <span class="menu-ext">.DOCX</span>
+                  <div>
+                    <span class="check-title">Download .docx</span>
+                    <span class="check-sub">Dokumen Word OOXML (*_clean.docx)</span>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn-primary" id="auditBtn">
+            <span class="btn-label">Jalankan Audit</span>
+            <kbd>Ctrl ↵</kbd>
+          </button>
+        </footer>
+      </section>
+
+      <!-- Right: Forensic Sidebar -->
+      <aside class="inspector-pane">
+        <!-- Score Hero -->
+        <div class="score-section">
+          <div class="score-top">
+            <span class="section-label">Probabilitas Manusia</span>
+            <div class="score-actions">
+              <span class="verdict-pill" id="verdictBadge">Menunggu Input</span>
+              <button type="button" class="btn-export-report" id="exportReportBtn" title="Ekspor lembar laporan audit forensik resmi (HTML / Print-to-PDF)" disabled>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="16" y1="13" x2="8" y2="13"/>
+                  <line x1="16" y1="17" x2="8" y2="17"/>
+                </svg>
+                <span>Export Laporan</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="score-main">
+            <div class="score-figure" id="humanScore">—</div>
+            <p class="score-summary" id="verdictCaption">Masukkan naskah atau seret dokumen untuk memindai pola linguistik, metadata, &amp; homoglyph.</p>
+          </div>
+
+          <div class="meter-track">
+            <div class="meter-bar" id="scoreBar"></div>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <nav class="tabs">
+          <button type="button" class="tab-item active" data-tab="overview">Ringkasan</button>
+          <button type="button" class="tab-item" data-tab="forensics">
+            <span>Forensik</span>
+            <span class="tab-count" id="forensicAlertChip">0</span>
+          </button>
+          <button type="button" class="tab-item" data-tab="inspector">
+            <span>Kalimat</span>
+            <span class="tab-count" id="flagCountChip">0</span>
+          </button>
+        </nav>
+
+        <!-- Tab 1: Overview -->
+        <div class="tab-content active" id="tab-overview">
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="stat-label">Volume Teks</span>
+              <span class="stat-num" id="wordSent">—</span>
+              <span class="stat-hint">Kata / Kalimat</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Burstiness</span>
+              <span class="stat-num" id="burstinessVal">—</span>
+              <span class="stat-hint">Target &gt; 0.55</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Variasi Kosakata</span>
+              <span class="stat-num" id="ttrVal">—</span>
+              <span class="stat-hint">Skor MATTR-50</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Penanda Diksi</span>
+              <span class="stat-num" id="markerVal">—</span>
+              <span class="stat-hint">Klise AI / Natural ID</span>
+            </div>
+          </div>
+
+          <div class="wm-section">
+            <div class="wm-header">
+              <span class="section-label">Watermark &amp; Tipografi LLM</span>
+              <span class="wm-counter" id="wmTotalBadge">0 tersembunyi</span>
+            </div>
+            <div class="wm-list" id="wmList">
+              <div class="empty-note">Belum ada pemindaian karakter tersembunyi.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Forensics (SHA-256, Metadata .docx & Homoglyph Anti-Cheat) -->
+        <div class="tab-content" id="tab-forensics">
+          <div class="forensic-block">
+            <div class="wm-header">
+              <span class="section-label">Sidik Jari File (SHA-256)</span>
+              <span class="wm-counter" id="hashSizeBadge">—</span>
+            </div>
+            <div class="meta-card" id="hashBox">
+              <div class="empty-note">Jalankan audit untuk menghitung sidik jari kriptografi SHA-256 dari byte asli dokumen.</div>
+            </div>
+          </div>
+
+          <div class="forensic-block">
+            <div class="wm-header">
+              <span class="section-label">Metadata Dokumen (.docx)</span>
+              <span class="meta-verdict-badge" id="metaVerdictBadge">—</span>
+            </div>
+            <div class="meta-card" id="metaBox">
+              <div class="empty-note">Muat file <strong>.docx</strong> untuk mengaudit total waktu ketik, revisi, dan identitas pembuat dokumen.</div>
+            </div>
+          </div>
+
+          <div class="forensic-block">
+            <div class="wm-header">
+              <span class="section-label">Detektor Homoglyph (Anti-Cheat)</span>
+              <span class="wm-counter" id="homoglyphBadge">0 karakter</span>
+            </div>
+            <div class="wm-list" id="homoglyphList">
+              <div class="empty-note">Belum ada pemindaian huruf asing penyamar Latin (Sirilik / Yunani).</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Sentence Inspector -->
+        <div class="tab-content" id="tab-inspector">
+          <div class="filter-bar">
+            <button type="button" class="filter-chip active" data-filter="all">Semua</button>
+            <button type="button" class="filter-chip" data-filter="flagged">Terdeteksi</button>
+            <button type="button" class="filter-chip" data-filter="homoglyph">Homoglyph</button>
+            <button type="button" class="filter-chip" data-filter="ai">Frasa AI</button>
+            <button type="button" class="filter-chip" data-filter="suspect">Ritme</button>
+            <button type="button" class="filter-chip" data-filter="watermark">Watermark</button>
+          </div>
+
+          <div class="diagnostic-bar" id="inspectorTooltip">
+            Arahkan kursor ke kalimat berwarna untuk melihat alasan deteksi.
+          </div>
+
+          <div class="sentence-list" id="highlightBox">
+            <div class="empty-note">Jalankan audit terlebih dahulu untuk melihat sorotan per kalimat.</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
